@@ -1,0 +1,60 @@
+{"question": "How does the top level request delegate to the synchronous client?", "gold": [["httpx/_api.py", 39], ["httpx/_client.py", 771]]}
+{"question": "Where are redirect headers built and sensitive values hidden in logs?", "gold": [["httpx/_client.py", 546], ["httpx/_models.py", 130]]}
+{"question": "How does request building merge base URLs and join URL paths?", "gold": [["httpx/_client.py", 391], ["httpx/_urls.py", 354]]}
+{"question": "How are JSON payloads encoded and attached to Request objects?", "gold": [["httpx/_content.py", 176], ["httpx/_models.py", 383]]}
+{"question": "How do response status checks create HTTPStatusError?", "gold": [["httpx/_models.py", 794], ["httpx/_exceptions.py", 258]]}
+{"question": "How is a basic auth header prepared from client credentials?", "gold": [["httpx/_client.py", 445], ["httpx/_auth.py", 139]]}
+{"question": "Which code loads environment proxies and builds the proxy map?", "gold": [["httpx/_utils.py", 30], ["httpx/_client.py", 239]]}
+{"question": "How are timeouts serialized into request extensions?", "gold": [["httpx/_config.py", 132], ["httpx/_client.py", 584]]}
+{"question": "Where is a gzip stream decoded when iterating response bytes?", "gold": [["httpx/_decoders.py", 95], ["httpx/_models.py", 884]]}
+{"question": "Which code maps httpcore failures into HTTPX transport errors?", "gold": [["httpx/_transports/default.py", 96], ["httpx/_exceptions.py", 123]]}
+{"question": "How does multipart encoding calculate content length?", "gold": [["httpx/_content.py", 152], ["httpx/_multipart.py", 265]]}
+{"question": "How are async streams closed and elapsed time recorded?", "gold": [["httpx/_client.py", 179], ["httpx/_models.py", 1065]]}
+{"question": "Where are response lines split for synchronous iteration?", "gold": [["httpx/_models.py", 926], ["httpx/_decoders.py", 333]]}
+{"question": "How are Host headers prepared and URL authorities represented?", "gold": [["httpx/_models.py", 441], ["httpx/_urlparse.py", 168]]}
+{"question": "How does URL construction normalize the port?", "gold": [["httpx/_urls.py", 77], ["httpx/_urlparse.py", 395]]}
+{"question": "How do clients match URL patterns to transports?", "gold": [["httpx/_client.py", 760], ["httpx/_utils.py", 192]]}
+{"question": "Which parts build SSL contexts for the synchronous HTTP transport?", "gold": [["httpx/_config.py", 23], ["httpx/_transports/default.py", 136]]}
+{"question": "How does async dispatch invoke the ASGI application?", "gold": [["httpx/_client.py", 1717], ["httpx/_transports/asgi.py", 99]]}
+{"question": "Where does synchronous dispatch invoke WSGI?", "gold": [["httpx/_client.py", 1001], ["httpx/_transports/wsgi.py", 91]]}
+{"question": "How are duplicate cookie names handled by the cookie jar?", "gold": [["httpx/_models.py", 1143], ["httpx/_exceptions.py", 280]]}
+{"question": "How does response text iteration decode bytes into characters?", "gold": [["httpx/_models.py", 907], ["httpx/_decoders.py", 314]]}
+{"question": "How is reason phrase lookup implemented for a response?", "gold": [["httpx/_models.py", 620], ["httpx/_status_codes.py", 39]]}
+{"question": "What checks determine whether a response is a redirect?", "gold": [["httpx/_models.py", 739], ["httpx/_status_codes.py", 60]]}
+{"question": "Where does request encoding handle form data?", "gold": [["httpx/_models.py", 383], ["httpx/_content.py", 136]]}
+{"question": "Where are proxy authentication credentials converted to bytes?", "gold": [["httpx/_config.py", 227], ["httpx/_utils.py", 79]]}
+{"question": "How does POST call the generic request interface and build a client request?", "gold": [["httpx/_api.py", 282], ["httpx/_client.py", 340]]}
+{"question": "Which methods implement GET on the public and async interfaces?", "gold": [["httpx/_api.py", 174], ["httpx/_client.py", 1751]]}
+{"question": "Where do sync streams and byte streams define iteration?", "gold": [["httpx/_types.py", 93], ["httpx/_content.py", 35]]}
+{"question": "How does async response streaming split chunks?", "gold": [["httpx/_models.py", 982], ["httpx/_decoders.py", 237]]}
+{"question": "How is consumed stream reuse reported for iterators?", "gold": [["httpx/_content.py", 50], ["httpx/_exceptions.py", 309]]}
+{"question": "What prevents reading a response before the stream is loaded?", "gold": [["httpx/_models.py", 636], ["httpx/_exceptions.py", 340]]}
+{"question": "Where is a closed raw response stream rejected?", "gold": [["httpx/_models.py", 935], ["httpx/_exceptions.py", 327]]}
+{"question": "How does client request authentication run the synchronous auth flow?", "gold": [["httpx/_client.py", 930], ["httpx/_auth.py", 62]]}
+{"question": "How does async client auth iterate challenges?", "gold": [["httpx/_client.py", 1645], ["httpx/_auth.py", 87]]}
+{"question": "How does the redirect loop enforce maximum redirects?", "gold": [["httpx/_client.py", 964], ["httpx/_exceptions.py", 249]]}
+{"question": "Where does the client merge query parameters using QueryParams?", "gold": [["httpx/_client.py", 433], ["httpx/_urls.py", 582]]}
+{"question": "How are query values converted from primitive types?", "gold": [["httpx/_urls.py", 425], ["httpx/_utils.py", 15]]}
+{"question": "What computes upload file lengths for multipart fields?", "gold": [["httpx/_multipart.py", 171], ["httpx/_utils.py", 95]]}
+{"question": "How do response objects encode HTML content?", "gold": [["httpx/_models.py", 516], ["httpx/_content.py", 168]]}
+{"question": "Where does the response encoding pipeline decode deflate?", "gold": [["httpx/_models.py", 699], ["httpx/_decoders.py", 67]]}
+{"question": "What creates async transport TLS state?", "gold": [["httpx/_transports/default.py", 280], ["httpx/_config.py", 23]]}
+{"question": "How does the mock transport consume async request content?", "gold": [["httpx/_transports/mock.py", 29], ["httpx/_models.py", 482]]}
+{"question": "Where are invalid URL paths validated and the error defined?", "gold": [["httpx/_urlparse.py", 422], ["httpx/_exceptions.py", 271]]}
+{"question": "Where does the command line stream downloads from the client?", "gold": [["httpx/_main.py", 251], ["httpx/_client.py", 828]]}
+{"question": "What is the public streaming context manager and the sync client equivalent?", "gold": [["httpx/_api.py", 124], ["httpx/_client.py", 828]]}
+{"question": "How does this library migrate PostgreSQL tables?", "gold": []}
+{"question": "How does this library render React components?", "gold": []}
+{"question": "How does this library calculate payroll tax?", "gold": []}
+{"question": "How does this library train a language model?", "gold": []}
+{"question": "How does this library authenticate with WebAuthn?", "gold": []}
+{"question": "How does this library compile Vulkan shaders?", "gold": []}
+{"question": "How does this library schedule Kubernetes pods?", "gold": []}
+{"question": "How does this library process Stripe refunds?", "gold": []}
+{"question": "How does this library validate Ethereum blocks?", "gold": []}
+{"question": "How does this library resize JPEG thumbnails?", "gold": []}
+{"question": "How does this library generate PDF invoices?", "gold": []}
+{"question": "How does this library transcode H264 video?", "gold": []}
+{"question": "How does this library run Redis Lua scripts?", "gold": []}
+{"question": "How does this library publish Kafka events?", "gold": []}
+{"question": "How does this library send SMTP messages?", "gold": []}

@@ -1,0 +1,40 @@
+{"question": "Which route and multiplier calibrate a parcel reading?", "gold": [["m0.py", 5], ["n0.py", 2]]}
+{"question": "Trace x404b8d2d to its final modulus operation.", "gold": [["m0.py", 5], ["n0.py", 5]]}
+{"question": "Which route and multiplier calibrate a voucher reading?", "gold": [["m1.py", 5], ["n1.py", 2]]}
+{"question": "Trace x975bd1fa to its final modulus operation.", "gold": [["m1.py", 5], ["n1.py", 5]]}
+{"question": "Which route and multiplier calibrate a turbine reading?", "gold": [["m2.py", 5], ["n2.py", 2]]}
+{"question": "Trace x73f624c6 to its final modulus operation.", "gold": [["m2.py", 5], ["n2.py", 5]]}
+{"question": "Which route and multiplier calibrate a orchard reading?", "gold": [["m3.py", 5], ["n3.py", 2]]}
+{"question": "Trace x8e77dced to its final modulus operation.", "gold": [["m3.py", 5], ["n3.py", 5]]}
+{"question": "Which route and multiplier calibrate a glacier reading?", "gold": [["m4.py", 5], ["n4.py", 2]]}
+{"question": "Trace x7ff394d0 to its final modulus operation.", "gold": [["m4.py", 5], ["n4.py", 5]]}
+{"question": "Which route and multiplier calibrate a comet reading?", "gold": [["m5.py", 5], ["n5.py", 2]]}
+{"question": "Trace xf8e167be to its final modulus operation.", "gold": [["m5.py", 5], ["n5.py", 5]]}
+{"question": "Which route and multiplier calibrate a timber reading?", "gold": [["m6.py", 5], ["n6.py", 2]]}
+{"question": "Trace xaa55dc0b to its final modulus operation.", "gold": [["m6.py", 5], ["n6.py", 5]]}
+{"question": "Which route and multiplier calibrate a cobalt reading?", "gold": [["m7.py", 5], ["n7.py", 2]]}
+{"question": "Trace xf9377042 to its final modulus operation.", "gold": [["m7.py", 5], ["n7.py", 5]]}
+{"question": "Which route and multiplier calibrate a quartz reading?", "gold": [["m8.py", 5], ["n8.py", 2]]}
+{"question": "Trace x93c2effe to its final modulus operation.", "gold": [["m8.py", 5], ["n8.py", 5]]}
+{"question": "Which route and multiplier calibrate a lantern reading?", "gold": [["m9.py", 5], ["n9.py", 2]]}
+{"question": "Trace x35eb7fb9 to its final modulus operation.", "gold": [["m9.py", 5], ["n9.py", 5]]}
+{"question": "Which route and multiplier calibrate a delta reading?", "gold": [["m10.py", 5], ["n10.py", 2]]}
+{"question": "Trace x7aba20ae to its final modulus operation.", "gold": [["m10.py", 5], ["n10.py", 5]]}
+{"question": "Which route and multiplier calibrate a meadow reading?", "gold": [["m11.py", 5], ["n11.py", 2]]}
+{"question": "Trace x0f837200 to its final modulus operation.", "gold": [["m11.py", 5], ["n11.py", 5]]}
+{"question": "Which route and multiplier calibrate a radar reading?", "gold": [["m12.py", 5], ["n12.py", 2]]}
+{"question": "Trace xe258f3f0 to its final modulus operation.", "gold": [["m12.py", 5], ["n12.py", 5]]}
+{"question": "Which route and multiplier calibrate a copper reading?", "gold": [["m13.py", 5], ["n13.py", 2]]}
+{"question": "Trace xb4ce72d0 to its final modulus operation.", "gold": [["m13.py", 5], ["n13.py", 5]]}
+{"question": "Which route and multiplier calibrate a violet reading?", "gold": [["m14.py", 5], ["n14.py", 2]]}
+{"question": "Trace x738388f2 to its final modulus operation.", "gold": [["m14.py", 5], ["n14.py", 5]]}
+{"question": "Which route and multiplier calibrate a pebble reading?", "gold": [["m15.py", 5], ["n15.py", 2]]}
+{"question": "Trace x697fcb86 to its final modulus operation.", "gold": [["m15.py", 5], ["n15.py", 5]]}
+{"question": "How does this service migrate PostgreSQL tables?", "gold": []}
+{"question": "How does this service render React components?", "gold": []}
+{"question": "How does this service calculate payroll tax?", "gold": []}
+{"question": "How does this service train a language model?", "gold": []}
+{"question": "How does this service authenticate with WebAuthn?", "gold": []}
+{"question": "How does this service compile Vulkan shaders?", "gold": []}
+{"question": "How does this service schedule Kubernetes pods?", "gold": []}
+{"question": "How does this service process Stripe refunds?", "gold": []}
