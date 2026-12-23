@@ -14,3 +14,5 @@ RESUME.md
 .idea/
 .DS_Store
 Thumbs.db
+.vercel/
+frontend/dist/

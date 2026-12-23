@@ -1,3 +1,4 @@
+import hashlib
 import os
 import sqlite3
 
@@ -122,7 +123,31 @@ class Vectors:
             if url
             else QdrantClient(path=str(folder / "vectors"))
         )
-        self.name = os.getenv("QDRANT_COLLECTION", "code") + "_" + folder.name
+        self.base_name = os.getenv("QDRANT_COLLECTION", "code") + "_" + folder.name
+        self.name = self.base_name
+
+    def use_snapshot(self, db):
+        """Keep independent Render builds from overwriting the active collection."""
+        digest = hashlib.sha256(meta(db, "format").encode())
+        for row in db.execute("SELECT id,body FROM chunks ORDER BY id"):
+            digest.update(row[0].to_bytes(8, "big"))
+            digest.update(hashlib.sha256(row[1].encode()).digest())
+        self.name = self.base_name + "_" + digest.hexdigest()[:16]
+
+    def sync_snapshot(self, db):
+        self.use_snapshot(db)
+        expected = db.execute("SELECT count(*) FROM chunks").fetchone()[0]
+        if not expected:
+            raise ValueError("Cannot publish an empty snapshot")
+        if self.client.collection_exists(self.name):
+            if self.client.count(self.name, exact=True).count == expected:
+                with db:
+                    db.execute("UPDATE chunks SET dirty=0")
+                    setmeta(db, "ready", "1")
+                return
+        self.sync(db)
+        if self.client.count(self.name, exact=True).count != expected:
+            raise RuntimeError("Cloud index count does not match SQLite")
 
     def sync(self, db):
         from qdrant_client.models import Distance, PointStruct, VectorParams

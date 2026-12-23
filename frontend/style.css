@@ -1,4 +1,5 @@
 *{box-sizing:border-box}
+footer{padding:14px 0 30px}footer a{color:var(--muted);font-size:13px}
 :root{color-scheme:dark;--ink:#eaf2f6;--muted:#97a9ba;--green:#64e9bf;--border:#283643;--panel:#111c26;--mono:Consolas,monospace}
 body{background:radial-gradient(ellipse at 75% 0%,#112d31,transparent 42%),#0a1119;color:var(--ink);min-height:100vh;margin:0;font:15px 'Segoe UI',system-ui,sans-serif}
 .wrap{width:min(1210px,92%);margin:auto}

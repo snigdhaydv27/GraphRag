@@ -152,6 +152,7 @@ def test_api(db, monkeypatch):
     monkeypatch.setattr(api, "connect", lambda: db)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     with TestClient(api.app) as client:
+        assert client.get("/healthz").json() == {"status": "ok"}
         assert client.get("/").status_code == 200
         assert client.get("/api/index").json()["files"] == 2
         assert client.post("/api/search", json={"question": "process"}).json()[

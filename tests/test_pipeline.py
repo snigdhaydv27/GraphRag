@@ -123,3 +123,34 @@ def test_qdrant_sync(tmp_path, monkeypatch):
     assert not vec.search("a", 4)
     vec.client.close()
     db.close()
+
+
+def test_snapshot(tmp_path, monkeypatch):
+    monkeypatch.setattr(graph.models, "count", len)
+    monkeypatch.setattr(
+        graph.models, "predict", lambda model, texts: ([1.0, 0.0] for _ in texts)
+    )
+    db = graph.connect(tmp_path)
+    vec = graph.Vectors(tmp_path, offline=True)
+    try:
+        graph.update(db, [ingest.record("a.py", b"pass")], "", "test")
+        vec.sync_snapshot(db)
+        first = vec.name
+        with monkeypatch.context() as once:
+            once.setattr(
+                graph.models,
+                "predict",
+                lambda *args: (_ for _ in ()).throw(
+                    AssertionError("duplicate inference")
+                ),
+            )
+            vec.sync_snapshot(db)
+        assert first == vec.name
+        graph.update(db, [ingest.record("a.py", b"x=1")], "", "test")
+        vec.sync_snapshot(db)
+        assert first != vec.name
+        assert vec.client.count(first).count == 1
+        assert vec.client.count(vec.name).count == 1
+    finally:
+        vec.client.close()
+        db.close()

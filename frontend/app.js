@@ -94,7 +94,12 @@ el('form').onsubmit = async event => {
 el('ai').onchange = () => {
   el('rank').checked = el('rank').disabled = el('ai').checked;
 };
+const startupNotice = setTimeout(() => {
+  el('message').textContent = 'The search server is waking up. This can take a minute…';
+}, 2500);
 api('index').then(index => {
+  clearTimeout(startupNotice);
+  el('message').textContent = '';
   budget = index.budget;
   el('repo').textContent = index.repo || 'No index';
   el('mode').textContent = index.dense ? 'Hybrid search' : 'Lexical search';
@@ -107,4 +112,10 @@ api('index').then(index => {
   for (const name of index.suggestions.slice(0,3)) el('ideas').append(shortcut(name));
   if (!index.files) el('message').textContent = 'Index a Python repository with the ingestion CLI to start.';
   else el('ideas').firstChild?.click();
-}).catch(() => { el('repo').textContent = 'Offline'; el('message').textContent = 'Could not reach the API. Check the server and API origin.'; });
+}).catch(() => {
+  clearTimeout(startupNotice);
+  el('repo').textContent = 'Offline';
+  const retry = node('button', 'Retry');
+  retry.onclick = () => location.reload();
+  el('message').replaceChildren('Could not reach the search server. ', retry);
+});

@@ -35,6 +35,9 @@ def session(model):
 
     options = ort.SessionOptions()
     options.intra_op_num_threads = int(os.getenv("CPU_THREADS", "4"))
+    if os.getenv("LOW_MEMORY") == "1":
+        options.enable_cpu_mem_arena = False
+        options.enable_mem_pattern = False
     return ort.InferenceSession(
         str(ROOT / model / FILE), options, providers=["CPUExecutionProvider"]
     )
@@ -45,8 +48,9 @@ def predict(model, texts, query=None):
 
     t = tokenizer(model)
     engine = session(model)
-    for offset in range(0, len(texts), 8):
-        batch = texts[offset : offset + 8]
+    batch_size = int(os.getenv("ONNX_BATCH_SIZE", "8"))
+    for offset in range(0, len(texts), batch_size):
+        batch = texts[offset : offset + batch_size]
         enc = t.encode_batch([(query, x) for x in batch] if query else batch)
         width = max(len(e.ids) for e in enc)
         if width > 512:

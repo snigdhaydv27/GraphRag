@@ -126,6 +126,29 @@ The evaluator stores per-question traces under `.data/bench/index` and `.data/op
 
 Regex and entropy filters can miss secrets or redact benign text. Only use public or approved code for external generation. The local API exposes indexed excerpts without authentication. Keep private indexes on loopback. Never publish `.data`, `.env` or a private snapshot. Do not execute code from indexed repositories.
 
-## Hosting plan
+## Hosted demo configuration
 
-Deployment is pending. The intended split is a single FastAPI worker on Render and the static `frontend` directory on Vercel. The frontend build command `node build.mjs` reads the public backend origin from `API_ORIGIN`. Set the matching `FRONTEND_ORIGIN` on the API. Only the backend needs provider secrets. Verify memory, storage persistence, proxy IP handling and free quotas before publishing. The full CPU stack has only been tested locally.
+Use one Render Free Python web service with a Qdrant Cloud Free cluster and a Vercel Hobby static frontend. Check the workspace billing settings before creating services. Render can bill some usage overages if a payment method is attached. Leave automatic deploys off to conserve build minutes.
+
+The [demo build](src/prepare_demo.py) verifies the HTTPX commit and prepares a fresh SQLite index in the build artifact. Each Qdrant collection is named from the model configuration, chunk IDs and text. Identical builds reuse the collection. The service needs no persistent disk. Changes to indexed content can leave older collections behind, so check storage before updating. The app serves excerpts of public HTTPX source under [its license](frontend/httpx-license.txt).
+
+Set these nonsecret Render variables for the smaller CPU configuration. It uses a quantized MiniLM cross-encoder and a smaller candidate pool. The benchmark above uses the original local BGE reranker.
+
+```dotenv
+HOSTED_DEMO=1
+INDEX_DIR=.data/hosted/demo
+RERANK_MODEL=Xenova/ms-marco-MiniLM-L-6-v2
+CPU_THREADS=1
+ONNX_BATCH_SIZE=2
+LOW_MEMORY=1
+GRAPH_POOL=10
+TOKENIZERS_PARALLELISM=false
+QDRANT_COLLECTION=tracegraph
+GEMINI_MODEL=gemini-3.5-flash-lite
+```
+
+Configure `QDRANT_URL` and `QDRANT_API_KEY` privately on Render. Use a database key that can create and populate the demo collection. Set `GEMINI_API_KEY` there for generation. Use the Vercel production origin as `FRONTEND_ORIGIN`. Keep the keys out of Git and Vercel.
+
+- Build with `pip install -r requirements.txt && python -m src.models && ONNX_BATCH_SIZE=8 CPU_THREADS=2 python -m src.prepare_demo` from the repository root.
+- Start with `uvicorn src.api:app --host 0.0.0.0 --port $PORT --workers 1`. Use `/healthz` for liveness. Verify `/api/index` indicates remote storage, then run a search to check vector access.
+- Set the Vercel root to `frontend` and configure `API_ORIGIN` as the HTTPS Render origin. The build writes only public assets into `dist`. The initial search may take longer after the server has been idle.

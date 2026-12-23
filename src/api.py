@@ -25,6 +25,14 @@ async def lifespan(app):
     db = connect()
     app.state.db = db
     app.state.vectors = Vectors() if meta(db, "ready") else None
+    if os.getenv("HOSTED_DEMO") == "1":
+        if (
+            not app.state.vectors
+            or not os.getenv("QDRANT_URL")
+            or not os.getenv("QDRANT_API_KEY")
+        ):
+            raise RuntimeError("A populated Qdrant Cloud snapshot is required")
+        app.state.vectors.use_snapshot(db)
     yield
     if app.state.vectors:
         app.state.vectors.client.close()
@@ -46,6 +54,11 @@ def enabled():
     return bool(os.getenv("GEMINI_MODEL") and os.getenv("GEMINI_API_KEY"))
 
 
+@app.get("/healthz")
+async def health():
+    return {"status": "ok"}
+
+
 @app.get("/api/index")
 def info():
     with lock:
@@ -60,6 +73,9 @@ def info():
             chunks=db.execute("SELECT count(*) FROM chunks").fetchone()[0],
             edges=db.execute("SELECT count(*) FROM edges").fetchone()[0],
             dense=bool(app.state.vectors),
+            storage="remote"
+            if app.state.vectors and os.getenv("QDRANT_URL")
+            else "local",
             generation=enabled(),
             budget=BUDGET,
             suggestions=[
