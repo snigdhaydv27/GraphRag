@@ -202,10 +202,19 @@ def main():
         else:
             files = local(root)
         print(update(db, files, sha, args.repo_url or str(root)), flush=True)
-    if not args.lexical:
-        vectors = Vectors()
-        vectors.sync(db)
-        vectors.client.close()
+    # Existing Render builds pass --lexical for the no-cloud branch.
+    embedded = os.getenv("EMBEDDED_DEMO") == "1"
+    if embedded or not args.lexical:
+        vectors = Vectors(offline=embedded)
+        try:
+            vectors.sync(db)
+            if embedded:
+                expected = db.execute("SELECT count(*) FROM chunks").fetchone()[0]
+                if not expected or vectors.client.count(vectors.name).count != expected:
+                    raise RuntimeError("Incomplete embedded Qdrant index")
+                print("Verified embedded vectors:", expected, flush=True)
+        finally:
+            vectors.client.close()
     print(
         dict(db.execute("SELECT count(*) files,sum(lines) lines FROM files").fetchone())
     )

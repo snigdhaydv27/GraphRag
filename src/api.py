@@ -24,7 +24,16 @@ limiter = Limiter(key_func=get_remote_address)
 async def lifespan(app):
     db = connect()
     app.state.db = db
-    app.state.vectors = Vectors() if meta(db, "ready") else None
+    if os.getenv("EMBEDDED_DEMO") == "1":
+        if os.getenv("QDRANT_URL") or not meta(db, "ready"):
+            raise RuntimeError("Embedded demo requires local vectors and no QDRANT_URL")
+        app.state.vectors = Vectors(offline=True)
+        vectors = app.state.vectors
+        expected = db.execute("SELECT count(*) FROM chunks").fetchone()[0]
+        if not expected or vectors.client.count(vectors.name).count != expected:
+            raise RuntimeError("Incomplete embedded Qdrant index")
+    else:
+        app.state.vectors = Vectors() if meta(db, "ready") else None
     if os.getenv("HOSTED_DEMO") == "1":
         if (
             not app.state.vectors
