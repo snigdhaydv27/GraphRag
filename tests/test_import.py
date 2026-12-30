@@ -44,7 +44,7 @@ def test_archive_filters(monkeypatch):
             list(import_repo.sources(z))
 
 
-def test_session_isolation(monkeypatch, tmp_path):
+def test_session_isolation(monkeypatch):
     monkeypatch.setattr(sessions, "jobs", {})
     monkeypatch.setattr(graph.models, "count", len)
     monkeypatch.setattr(
@@ -62,7 +62,9 @@ def test_session_isolation(monkeypatch, tmp_path):
         db.close()
         return SimpleNamespace(returncode=0)
 
-    monkeypatch.setattr(sessions.subprocess, "run", parsed)
+    monkeypatch.setattr(
+        sessions, "subprocess", SimpleNamespace(run=parsed, PIPE=-1, DEVNULL=-3)
+    )
     client = TestClient(api.app)
     keys = []
     for repo in ("alpha", "beta"):
