@@ -89,3 +89,13 @@ def test_session_isolation(monkeypatch):
     sessions.lookup(keys[1]["X-Session"]).used -= sessions.TTL + 1
     sessions.expire()
     assert not sessions.jobs
+
+
+def test_readme_introduction_is_bounded():
+    data = archive("main.py")
+    with zipfile.ZipFile(data, "a") as z:
+        z.writestr("repo-main/README.md", "Example project\n" * 100)
+    with zipfile.ZipFile(data) as z:
+        files = list(import_repo.sources(z))
+    assert files[-1][0] == "README.md"
+    assert len(files[-1][2].splitlines()) == 32

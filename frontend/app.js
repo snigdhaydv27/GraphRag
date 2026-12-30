@@ -15,7 +15,11 @@ async function api(path, payload, key=active) {
     method:payload?'POST':'GET', headers, body:JSON.stringify(payload), cache:'no-store'
   });
   const result = await res.json().catch(()=>({detail:'Server unavailable. Retry shortly.'}));
-  if (res.status===410) forget(key);
+  if (res.status===410) {
+    const error = new Error('Temporary index unavailable. Analyze the repository again.');
+    error.expired = true;
+    throw error;
+  }
   if (!res.ok) throw Error(typeof result.detail === 'string' ? result.detail : result.error || 'Check your search and try again.');
   return result;
 }
@@ -82,7 +86,7 @@ function display(data) {
   el('list').scrollTop = 0;
 }
 let budget;
-el('form').onsubmit = async event => {
+el('form').onsubmit = async (event, retry=true) => {
   event.preventDefault();
   if (el('submit').disabled) return;
   const version = revision;
@@ -97,6 +101,14 @@ el('form').onsubmit = async event => {
     display(data);
   } catch (e) {
     if (version !== revision) return;
+    if (e.expired && retry && active) {
+      const question=el('question').value;
+      if (await recover(active)) {
+        el('question').value=question;
+        return el('form').onsubmit(event,false);
+      }
+      return;
+    }
     el('message').textContent = e.message;
     el('results').hidden = el('answer').hidden = true;
   } finally { if (version === revision) el('submit').disabled = false; }
@@ -119,7 +131,13 @@ closeRepo.onclick=async()=>{
     forget(key);
     if(active===key) selectRepo('');
     el('progress').textContent='Temporary index removed.';
-  } catch(err) { el('progress').textContent=err.message; }
+  } catch(err) {
+    if (err.expired) {
+      forget(key);
+      if(active===key) selectRepo('');
+    }
+    el('progress').textContent=err.message;
+  }
 };
 function remember(key, name) {
   saved[key] = name;
@@ -136,6 +154,35 @@ function forget(key) {
   }
 }
 for (const [key,name] of Object.entries(saved)) remember(key,name);
+async function recover(key) {
+  const repo=saved[key]?.split(' · ')[0];
+  if (!repo || el('analyze').disabled) {
+    el('progress').textContent='Temporary index unavailable. Analyze the repository again.';
+    el('message').textContent='';
+    return false;
+  }
+  const question=el('question').value;
+  el('url').value='https://github.com/'+repo;
+  el('stats').replaceChildren();
+  el('ideas').replaceChildren();
+  el('results').hidden=el('answer').hidden=true;
+  el('mode').textContent='Restoring…';
+  el('message').textContent='Temporary index expired. Rebuilding '+repo+'…';
+  picker.disabled=closeRepo.disabled=el('question').disabled=true;
+  try {
+    const restored=await analyze(null);
+    if (restored) {
+      forget(key);
+      el('question').value=question;
+      return true;
+    }
+    el('mode').textContent='Unavailable';
+    el('message').textContent='Your question is saved here. Retry when the import is available.';
+    return false;
+  } finally {
+    picker.disabled=closeRepo.disabled=el('question').disabled=false;
+  }
+}
 async function selectRepo(key,index) {
   const version=++revision;
   sessionStorage.setItem('active',active=key);
@@ -169,6 +216,7 @@ async function selectRepo(key,index) {
   } catch (err) {
   if (version!==revision) return;
   clearTimeout(startupNotice);
+  if (err.expired && key) return recover(key);
   el('repo').textContent = 'Offline';
   const retry = node('button', 'Retry');
   retry.onclick = () => location.reload();
@@ -189,7 +237,7 @@ async function analyze(key) {
       let index;
       try { index=await api('index',undefined,key); failures=0; }
       catch(err) {
-        if (++failures>=3 || err.message.includes('expired')) throw err;
+        if (++failures>=3 || err.expired) throw err;
         await new Promise(resolve=>setTimeout(resolve,3000));
         continue;
       }
@@ -199,7 +247,7 @@ async function analyze(key) {
         await selectRepo(key,index);
         status.textContent='Indexed '+index.repo+'. Ask a question below. Sessions expire after 30 idle minutes.';
         el('question').focus();
-        break;
+        return true;
       }
       status.textContent=index.message+' · You can keep searching the current index.';
       await new Promise(resolve=>setTimeout(resolve,2500));
