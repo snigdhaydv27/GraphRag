@@ -151,11 +151,15 @@ class Vectors:
         if self.client.count(self.name, exact=True).count != expected:
             raise RuntimeError("Cloud index count does not match SQLite")
 
-    def sync(self, db, progress=None):
+    def sync(self, db, progress=None, embeddings=None):
         from qdrant_client.models import Distance, PointStruct, VectorParams
 
         if not self.client.collection_exists(self.name):
-            dim = len(next(models.predict(MODEL, ["dimension"])))
+            dim = (
+                len(next(iter(embeddings.previous.values()))) // 4
+                if embeddings and embeddings.previous
+                else len(next(models.predict(MODEL, ["dimension"])))
+            )
             self.client.create_collection(
                 self.name,
                 vectors_config=VectorParams(size=dim, distance=Distance.COSINE),
@@ -177,7 +181,12 @@ class Vectors:
         while rows := db.execute(
             "SELECT id,body FROM chunks WHERE dirty=1 LIMIT 64"
         ).fetchall():
-            vectors = models.predict(MODEL, [r[1] for r in rows])
+            texts = [r[1] for r in rows]
+            vectors = (
+                embeddings.predict(texts, models.predict)
+                if embeddings
+                else models.predict(MODEL, texts)
+            )
             self.client.upsert(
                 self.name,
                 [

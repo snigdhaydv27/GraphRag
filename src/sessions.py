@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 from fastapi import HTTPException
 
-from . import models
+from . import index_cache, models
 from .graph import Vectors, connect
 from .import_repo import ImportFailure, canonical, download
 
@@ -49,51 +49,32 @@ def lookup(key):
         return job
 
 
-def build(job):
+def build(job, browser=None):
     folder = Path(job.tmp.name)
     error = "Could not index this project within the free service limits. Try a smaller repository."
     try:
         data = download(job.url)
-        archive = folder / "source.zip"
-        archive.write_bytes(data.getbuffer())
+        fingerprint, hit, previous = index_cache.prepare(job.url, data, folder)
+        job.cached = hit
+        if not hit:
+            parse_archive(job, folder, data, error)
         data.close()
-        job.message = "Parsing Python and tracing dependencies..."
-        env = {
-            k: v
-            for k, v in os.environ.items()
-            if k
-            in (
-                "PATH",
-                "SYSTEMROOT",
-                "MODEL_DIR",
-                "EMBED_MODEL",
-                "RERANK_MODEL",
-                "CHUNK_TOKENS",
-                "LD_LIBRARY_PATH",
-                "VIRTUAL_ENV",
-            )
-        }
-        env.update(TOKENIZERS_PARALLELISM="false", PYTHON_DOTENV_DISABLED="1")
-        with models.inference_lock:
-            models.unload()
-            result = subprocess.run(
-                [sys.executable, "-m", "src.import_repo", str(folder), job.url],
-                env=env,
-                timeout=90,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-            )
-        archive.unlink()
-        if result.returncode:
-            raise ImportFailure(result.stdout.decode().strip() or error)
+        job.message = "Restoring matching vectors..."
         job.db = connect(folder)
         job.vectors = Vectors(folder, offline=True)
+        embeddings = index_cache.Embeddings(job.url, previous or browser)
 
         def progress(done, total):
-            job.message = f"Embedding code · {done} / {total}"
+            job.message = (
+                f"Indexing code · {done} / {total} · {embeddings.reused} reused"
+            )
 
-        job.vectors.sync(job.db, progress=progress)
-        models.unload()
+        job.vectors.sync(job.db, progress=progress, embeddings=embeddings)
+        job.reused = embeddings.reused
+        job.blob = embeddings.pack()
+        if not hit:
+            index_cache.save(job.url, fingerprint, folder, job.blob)
+            models.unload()
         job.message = "Ready"
         job.status = "ready"
     except Exception as exc:
@@ -105,7 +86,42 @@ def build(job):
         running.release()
 
 
-def start(url):
+def parse_archive(job, folder, data, error):
+    archive = folder / "source.zip"
+    archive.write_bytes(data.getbuffer())
+    data.close()
+    job.message = "Parsing Python and tracing dependencies..."
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k
+        in (
+            "PATH",
+            "SYSTEMROOT",
+            "MODEL_DIR",
+            "EMBED_MODEL",
+            "RERANK_MODEL",
+            "CHUNK_TOKENS",
+            "LD_LIBRARY_PATH",
+            "VIRTUAL_ENV",
+        )
+    }
+    env.update(TOKENIZERS_PARALLELISM="false", PYTHON_DOTENV_DISABLED="1")
+    with models.inference_lock:
+        models.unload()
+        result = subprocess.run(
+            [sys.executable, "-m", "src.import_repo", str(folder), job.url],
+            env=env,
+            timeout=90,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
+    archive.unlink()
+    if result.returncode:
+        raise ImportFailure(result.stdout.decode().strip() or error)
+
+
+def start(url, browser=None):
     url = canonical(url)
     with guard:
         expire()
@@ -127,7 +143,7 @@ def start(url):
                 vectors=None,
             )
             jobs[key] = job
-            threading.Thread(target=build, args=(job,), daemon=True).start()
+            threading.Thread(target=build, args=(job, browser), daemon=True).start()
         except Exception:
             jobs.pop(key, None)
             running.release()

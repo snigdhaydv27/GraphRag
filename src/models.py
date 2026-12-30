@@ -40,6 +40,7 @@ def tokenizer(model):
     return t
 
 
+@lru_cache(maxsize=512)
 def count(text):
     return max(
         len(tokenizer(m).encode(text, add_special_tokens=False).ids)

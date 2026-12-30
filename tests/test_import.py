@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from src import api, graph, import_repo, sessions
+from src import api, graph, import_repo, index_cache, sessions
 
 
 @pytest.mark.parametrize(
@@ -46,12 +46,18 @@ def test_archive_filters(monkeypatch):
 
 def test_session_isolation(monkeypatch):
     monkeypatch.setattr(sessions, "jobs", {})
+    monkeypatch.setattr(index_cache, "snapshots", {})
+    archives = {}
     monkeypatch.setattr(graph.models, "count", len)
     monkeypatch.setattr(
         graph.models, "predict", lambda model, texts: ([1.0, 0.0] for _ in texts)
     )
     monkeypatch.setattr(
-        sessions, "download", lambda url: archive(url.split("/")[-1] + ".py")
+        sessions,
+        "download",
+        lambda url: io.BytesIO(
+            archives.setdefault(url, archive(url.split("/")[-1] + ".py").getvalue())
+        ),
     )
 
     def parsed(args, **kwargs):
@@ -89,6 +95,52 @@ def test_session_isolation(monkeypatch):
     sessions.lookup(keys[1]["X-Session"]).used -= sessions.TTL + 1
     sessions.expire()
     assert not sessions.jobs
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("Unchanged code should not require embedding")
+
+    monkeypatch.setattr(graph.models, "predict", unexpected)
+    url = "https://github.com/example/beta"
+
+    def wait_for(response):
+        headers = {"X-Session": response.json()["session"]}
+        for _ in range(300):
+            result = client.get("/api/index", headers=headers).json()
+            if result["status"] != "building":
+                break
+            time.sleep(0.02)
+        assert result["status"] == "ready"
+        assert result["reused"] == result["chunks"] > 0
+        return headers, result
+
+    headers, result = wait_for(client.post("/api/import", json={"url": url}))
+    assert result["cached"]
+    packet = client.get("/api/embeddings", headers=headers).content
+    assert index_cache.restore(url, packet)
+    assert not index_cache.restore(url, packet[:-1] + bytes([packet[-1] ^ 1]))
+    assert not index_cache.restore(url + "other", packet)
+    client.post("/api/close", headers=headers)
+    index_cache.snapshots.clear()
+    headers, result = wait_for(
+        client.post("/api/restore", params={"url": url}, content=packet)
+    )
+    assert not result["cached"]
+    client.post("/api/close", headers=headers)
+
+
+def test_only_changed_chunks_are_embedded():
+    calls = []
+
+    def predict(model, texts):
+        calls.extend(texts)
+        return [[1.0, 0.0] for _ in texts]
+
+    first = index_cache.Embeddings("repo", None)
+    list(first.predict(["a", "b", "a"], predict))
+    second = index_cache.Embeddings("repo", first.pack())
+    list(second.predict(["b", "c", "a"], predict))
+    assert calls == ["a", "b", "c"]
+    assert second.reused == 2
 
 
 def test_readme_introduction_is_bounded():

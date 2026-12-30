@@ -11,7 +11,7 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
-from . import models, sessions
+from . import index_cache, models, sessions
 from .config import BUDGET
 from .crag import answer
 from .graph import Vectors, connect, meta
@@ -98,6 +98,34 @@ def current(request):
     return sessions.lookup(key) if key is not None else app.state
 
 
+@app.post("/api/restore")
+@limiter.limit("5/minute")
+async def restore(request: Request, url: str):
+    data = bytearray()
+    async for block in request.stream():
+        if len(data) + len(block) > index_cache.MAX_BYTES:
+            raise HTTPException(413, "Saved index too large.")
+        data.extend(block)
+    try:
+        return sessions.start(url, data)
+    except sessions.ImportFailure as error:
+        raise HTTPException(422, str(error)) from error
+
+
+@app.get("/api/embeddings")
+@limiter.limit("5/minute")
+def embeddings(request: Request):
+    with lock:
+        job = sessions.lookup(request.headers.get("x-session"))
+        if job.status != "ready":
+            raise HTTPException(409, "Repository is not ready.")
+        return Response(
+            job.blob,
+            media_type="application/octet-stream",
+            headers={"Cache-Control": "private, no-store"},
+        )
+
+
 @app.post("/api/close")
 def close_repo(request: Request):
     with lock, sessions.guard:
@@ -127,6 +155,8 @@ def info(request: Request, response: Response):
             chunks=db.execute("SELECT count(*) FROM chunks").fetchone()[0],
             edges=db.execute("SELECT count(*) FROM edges").fetchone()[0],
             status="ready",
+            cached=getattr(state, "cached", False),
+            reused=getattr(state, "reused", 0),
             dense=bool(state.vectors),
             storage="remote"
             if state is app.state and state.vectors and os.getenv("QDRANT_URL")
