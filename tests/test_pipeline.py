@@ -5,6 +5,29 @@ from types import SimpleNamespace
 from src import crag, graph, ingest
 
 
+def test_embedded_demo_reopens_vectors(tmp_path, monkeypatch):
+    import sys
+
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "demo.py").write_text("def hello(): return 1\n")
+    index = tmp_path / "index"
+    monkeypatch.setenv("EMBEDDED_DEMO", "1")
+    monkeypatch.setattr(ingest, "DATA", index)
+    monkeypatch.setattr(ingest, "Vectors", lambda **kw: graph.Vectors(index, **kw))
+    monkeypatch.setattr(graph.models, "count", len)
+    monkeypatch.setattr(
+        graph.models, "predict", lambda model, texts: ([1.0, 0.0] for _ in texts)
+    )
+    monkeypatch.setattr(sys, "argv", ["ingest", "--path", str(root), "--lexical"])
+    ingest.main()
+    vectors = graph.Vectors(index, offline=True)
+    try:
+        assert len(vectors.search("greeting", 1)) == 1
+    finally:
+        vectors.client.close()
+
+
 def test_redaction_syntax():
     src = 'password = ask("prompt", hidden=True)\nif auth.password == password:\n    password = b"private"\n'
     cleaned = ingest.redact(src)
