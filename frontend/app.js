@@ -167,10 +167,10 @@ async function recover(key) {
   el('ideas').replaceChildren();
   el('results').hidden=el('answer').hidden=true;
   el('mode').textContent='Restoring…';
-  el('message').textContent='Temporary index expired. Rebuilding '+repo+'…';
+  el('message').textContent='Session expired. Checking saved index for '+repo+'…';
   picker.disabled=closeRepo.disabled=el('question').disabled=true;
   try {
-    const restored=await analyze(null);
+    const restored=await analyze(null,key);
     if (restored) {
       forget(key);
       el('question').value=question;
@@ -225,12 +225,48 @@ async function selectRepo(key,index) {
 }
 picker.onchange=()=>selectRepo(picker.value);
 selectRepo(active);
-async function analyze(key) {
+// Only signed public-code vectors are retained. Session tokens stay in sessionStorage.
+const cacheName='tracegraph-embeddings-v1';
+function cachePath(url) {
+  return '/_vectors/'+encodeURIComponent(url.toLowerCase().replace(/\/+$/,'').replace(/\.git$/,''));
+}
+async function importRepo(url) {
+  let saved;
+  try {
+    const cache=await window.caches.open(cacheName);
+    const hit=await cache.match(cachePath(url));
+    if (hit) saved=await hit.arrayBuffer();
+  } catch { /* Private browsing or unavailable storage. */ }
+  if (saved) {
+    el('progress').textContent='Checking GitHub for changes…';
+    const response=await fetch(window.API_ORIGIN+'/api/restore?url='+encodeURIComponent(url),{
+      method:'POST',body:saved,headers:{'Content-Type':'application/octet-stream'}
+    });
+    if (response.ok) return (await response.json()).session;
+    if (response.status===429) throw Error('Import capacity is busy. Try again shortly.');
+  }
+  return (await api('import',{url},'')).session;
+}
+async function saveVectors(key,index) {
+  if (!window.caches || index.reused===undefined) return;
+  try {
+    const cache=await window.caches.open(cacheName);
+    const path=cachePath('https://github.com/'+index.repo);
+    const old=await cache.match(path);
+    if (old && old.headers.get('X-Commit')===index.commit && index.reused===index.chunks) return;
+    const response=await fetch(window.API_ORIGIN+'/api/embeddings',{headers:{'X-Session':key}});
+    if (!response.ok) return;
+    await cache.put(path,new Response(await response.arrayBuffer(),{headers:{'X-Commit':index.commit}}));
+    const keys=await cache.keys();
+    for (const item of keys.slice(0,-4)) await cache.delete(item);
+  } catch { /* Search remains available without a local cache. */ }
+}
+async function analyze(key,expiredKey) {
   const status=el('progress');
   el('analyze').disabled=true;
   status.textContent='Starting import…';
   try {
-    if (!key) key=(await api('import',{url:el('url').value.trim()},'')).session;
+    if (!key) key=await importRepo(el('url').value.trim());
     sessionStorage.setItem('pending',key);
     let failures=0;
     while (true) {
@@ -243,14 +279,21 @@ async function analyze(key) {
       }
       if (index.status==='failed') throw Error(index.message);
       if (index.status==='ready') {
-        remember(key,index.repo+' · '+index.commit.slice(0,7));
+        const label=index.repo+' · '+index.commit.slice(0,7);
+        const duplicates=Object.keys(saved).filter(id=>id!==key && saved[id]===label);
+        remember(key,label);
         await selectRepo(key,index);
-        status.textContent='Indexed '+index.repo+'. Ask a question below. Sessions expire after 30 idle minutes.';
+        for(const id of duplicates) {
+          forget(id);
+          if (id!==expiredKey) api('close',{},id).catch(()=>{});
+        }
+        saveVectors(key,index);
+        status.textContent=(index.cached?'Restored ':'Indexed ')+index.repo+' · '+(index.reused||0)+' of '+index.chunks+' embeddings reused. Ask a question below.';
         el('question').focus();
         return true;
       }
       status.textContent=index.message+' · You can keep searching the current index.';
-      await new Promise(resolve=>setTimeout(resolve,2500));
+      await new Promise(resolve=>setTimeout(resolve,index.message?.startsWith('Downloading')?1000:2500));
     }
   } catch(err) { status.textContent=err.message; }
   finally { sessionStorage.removeItem('pending'); el('analyze').disabled=false; }

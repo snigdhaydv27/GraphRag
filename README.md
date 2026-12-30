@@ -6,7 +6,13 @@ Explore a Python repository by question or qualified name. Each result includes 
 
 Open [Tracegraph](https://tracegraph-pi.vercel.app), paste a public repository URL such as `https://github.com/pallets/markupsafe`, and choose **Analyze repo**. Keep the tab open while indexing. Ask a question like “How does escape handle HTML characters?” Select **Ask Gemini** for a generated answer. This sends the question and retrieved excerpts to Gemini. Use the repository menu to switch indexes and **Close repo** to release a slot.
 
-The server reads the default branch from GitHub without checking out files or executing repository code. Imports include eligible Python files only. Free hosting limits each archive to 8 MiB, 250 Python files, 1 MiB of Python in total, 256 KiB per file, 8 KiB per line and 2,500 chunks. Parsing times out after 90 seconds. One import runs at a time with four active temporary indexes across all visitors. Large or complex projects may need the local CLI.
+The server reads the default branch from GitHub without checking out files or executing repository code. Imports include eligible Python files and a bounded README introduction. Free hosting limits each archive to 8 MiB, 250 Python files, 1 MiB of Python in total, 256 KiB per file, 8 KiB per line and 2,500 chunks. Parsing times out after 90 seconds. One import runs at a time with four active temporary indexes across all visitors. Large or complex projects may need the local CLI.
+
+### Repeat imports
+
+Tracegraph checks the current public GitHub archive on each import. The worker keeps up to four parsed snapshots, eligible for reuse for 24 hours. An exact archive match skips parsing. Matching chunk text reuses embeddings even when other code changed. Each session still gets a separate SQLite database and Qdrant collection.
+
+The browser can store up to four signed vector bundles in Cache Storage. Clear site data to remove them. These contain chunk fingerprints and embeddings without questions, answers or session keys. A server restart clears local snapshots. A signed bundle lets a new worker parse the latest source and restore unchanged vectors. If no usable cache survives, indexing starts from scratch. Set INDEX_CACHE_KEY to a stable, private random secret on the backend to allow reuse across restarts. Without it the signing key lasts for one process.
 
 Each import has a random session key stored in the browser tab. Keep it private. Sessions expire after 30 idle minutes or on server restart. HTTPX stays available separately. The API returns a session key from `POST /api/import` with JSON `{"url":"https://github.com/owner/repository"}`. Send it as `X-Session` when polling `GET /api/index`, asking via `POST /api/search`, or releasing via `POST /api/close`.
 
