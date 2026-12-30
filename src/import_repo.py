@@ -90,6 +90,18 @@ def sources(archive):
         yield record(path, source)
     if not seen:
         raise ImportFailure("No supported Python files found in this repository.")
+    # Keep a bounded introduction for questions about the project as a whole.
+    for entry in archive.infolist():
+        path = entry.filename.partition("/")[2]
+        if (
+            path.lower() in {"readme.md", "readme.rst", "readme.txt", "readme"}
+            and not stat.S_ISLNK(entry.external_attr >> 16)
+            and entry.file_size <= 256 * 1024
+        ):
+            intro = b"\n".join(archive.read(entry).splitlines()[:32])[:8192]
+            if intro.strip():
+                yield record(path, intro)
+            break
 
 
 def parse(folder, url):

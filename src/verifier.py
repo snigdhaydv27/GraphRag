@@ -21,6 +21,8 @@ def verify(db, claim, pack):
         if len(lines) > r["end"] - r["start"] + 1:
             lines = lines[1:]
         excerpt = "\n".join(lines[lo - r["start"] : hi - r["start"] + 1])
+        if path.lower() in {"readme.md", "readme.rst", "readme.txt", "readme"}:
+            return bool(excerpt.strip())
         if re.search(
             r"(?<!\w)" + re.escape(claim.symbol.split(".")[-1]) + r"(?!\w)", excerpt
         ):

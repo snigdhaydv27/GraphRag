@@ -105,11 +105,21 @@ def retrieve(db, q, vectors=None, stage=4, budget=BUDGET):
                     )
             frontier = pending
     rows = [fetch(i) for i in top()]
+    overview = None
+    if re.search(r"\b(project|repo|repository|codebase|overview)\b", q, re.I):
+        overview = db.execute(
+            """SELECT id FROM chunks WHERE lower(path) IN
+            ('readme.md','readme.rst','readme.txt','readme') ORDER BY start LIMIT 1"""
+        ).fetchone()
+        if overview:
+            sources[overview[0]].append("Overview")
     if stage >= 5 and rows:
         ordered = sorted(rows, key=lambda r: r["tokens"])
         ranks = models.predict(RANK, [r["body"] for r in ordered], q)
         scores = dict(zip((r["id"] for r in ordered), ranks, strict=True))
         rows.sort(key=lambda r: -scores[r["id"]])
+    if overview:
+        rows = [fetch(overview[0])] + [r for r in rows if r["id"] != overview[0]]
     pack = []
     for r in rows:
         if r["tokens"] <= budget:
