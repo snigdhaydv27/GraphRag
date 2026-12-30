@@ -10,11 +10,11 @@ The server reads the default branch from GitHub without checking out files or ex
 
 ### Repeat imports
 
-Tracegraph checks the current public GitHub archive on each import. The worker keeps up to four parsed snapshots, eligible for reuse for 24 hours. An exact archive match skips parsing. Matching chunk text reuses embeddings even when other code changed. Each session still gets a separate SQLite database and Qdrant collection.
+Tracegraph downloads the current public GitHub archive on each import. The server keeps up to four parsed snapshots for reuse within 24 hours. An identical archive skips parsing. When files change, Tracegraph parses the new snapshot and computes embeddings only for new or changed chunks. It also reuses duplicate chunks during the first import. Each session gets its own SQLite database and embedded Qdrant collection.
 
-The browser can store up to four signed vector bundles in Cache Storage. Clear site data to remove them. These contain chunk fingerprints and embeddings without questions, answers or session keys. A server restart clears local snapshots. A signed bundle lets a new worker parse the latest source and restore unchanged vectors. If no usable cache survives, indexing starts from scratch. Set INDEX_CACHE_KEY to a stable, private random secret on the backend to allow reuse across restarts. Without it the signing key lasts for one process.
+In one Render Free test of [GraphRag at `80dcd00`](https://github.com/snigdhaydv27/GraphRag/tree/80dcd00), the first import took **117.43 seconds** and reused 59 duplicate embeddings. After closing the session, importing the same commit took **5.65 seconds** and reused all **297 embeddings**. That repeat import was about **21× faster** with the server cache available. Both timings include polling until the index was ready. Results vary with repository size, server load and cache availability.
 
-Each import has a random session key stored in the browser tab. Keep it private. Sessions expire after 30 idle minutes or on server restart. HTTPX stays available separately. The API returns a session key from `POST /api/import` with JSON `{"url":"https://github.com/owner/repository"}`. Send it as `X-Session` when polling `GET /api/index`, asking via `POST /api/search`, or releasing via `POST /api/close`.
+Sessions expire after 30 idle minutes or a server restart. If a search encounters an expired session, the explorer tries to restore the selected repository and retry the question once. The browser can keep up to four signed bundles of chunk fingerprints and embeddings in Cache Storage. They exclude questions, answers and session keys. A server restart clears the parsed snapshots, but a valid browser bundle can still save embedding work after parsing. Clear site data to remove local bundles. If neither cache is usable, Tracegraph builds a fresh index.
 
 ## Local demo
 
@@ -71,8 +71,8 @@ flowchart LR
 - [Parsing](src/parser.py) uses Tree-sitter statement boundaries and Python AST scopes. Class headers and method signatures form separate source spans so a citation cannot silently span omitted bodies. Methods carry a class context comment. Small symbols can be shorter than 128 tokens. Long lines split when necessary. YAML and pyproject metadata use line chunks. Invalid Python falls back to text without resolved references.
 - [Indexing](src/graph.py) stores directed calls, imports, inheritance and decorators. Imports can resolve through re-exports. Unresolved names can produce up to three heuristic candidates. Dynamic dispatch, shadowing, runtime patches and nested definitions limit static accuracy.
 - [Retrieval](src/retriever.py) combines exact names, FTS5 and normalized BGE vectors using weighted reciprocal rank fusion. Five seeds expand up to two hops, with a default incoming degree limit of 25 and a final pool of 20. Both tokenizers count each chunk. The default chunk cap is 420, the maximum is 450, and questions are limited to 56 tokens. Inference rejects oversized inputs.
-- [Generation](src/crag.py) requests a structured grade and claims together. One rewrite allows one additional retrieval and grading pass. Redacted code is escaped inside untrusted delimiters. A SQLite cache keys responses by model, instructions and evidence prompt. [Verification](src/verifier.py) checks the indexed snapshot, path, line bounds, retrieved span, symbol identity and short name in the cited lines. Invalid claims are dropped. This checks provenance only. It cannot prove the claim follows from the code.
-- [FastAPI](src/api.py) serves the [frontend](frontend/) and two JSON endpoints. `GET /api/index` reports index statistics. `POST /api/search` accepts `question`, `rerank` and `generate`. Default rate limiting is ten searches per minute per client IP. Queries are serialized for the local index.
+- [Generation](src/crag.py) requests a structured grade and claims together. One rewrite allows one additional retrieval and grading pass. Redacted code is escaped inside untrusted delimiters. A SQLite cache keys responses by model, instructions and evidence prompt. [Verification](src/verifier.py) checks the indexed snapshot, path, line bounds, retrieved span and symbol identity. Code citations must include the short symbol name. README citations must reference nonempty text. Invalid claims are dropped. This checks provenance only. It cannot prove the claim follows from the code.
+- [FastAPI](src/api.py) serves the [frontend](frontend/) and repository API. Send `{"url":"https://github.com/owner/repository"}` to `POST /api/import`. Keep the returned session key private and send it as `X-Session` to poll `GET /api/index`, search with `POST /api/search` or release the session with `POST /api/close`. The index response reports snapshot reuse in `cached` and the number of reused embeddings in `reused`. The browser downloads signed vectors from `GET /api/embeddings` and sends them as a binary body to `POST /api/restore?url=...`. Searches accept `question`, `rerank` and `generate` and default to ten requests per minute per client IP.
 
 ## Benchmark results
 
@@ -118,6 +118,7 @@ python -m pytest -q
 ruff check .
 ruff format --check .
 node --check frontend/app.js
+node --test tests/session.test.cjs
 ```
 
 Skip cloning if the pinned checkout already exists. The first five stages use local models and separate evaluation indexes. Use `--limit 2` to sample two examples from each class. `python -m eval.build` regenerates labels and the synthetic fixture from a fixed seed. Keep source versions and model files constant when comparing runs. Tie order, quantization, line endings and CPU load can affect results.
@@ -162,7 +163,7 @@ QDRANT_COLLECTION=tracegraph
 GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
-Set `GEMINI_API_KEY` privately on Render for generation. Use the Vercel production origin as `FRONTEND_ORIGIN`. Keep the key out of Git and Vercel.
+Set `INDEX_CACHE_KEY` on Render to a stable, randomly generated secret so the server can verify saved embeddings across restarts. Without it, the signing key lasts for one process. Set `GEMINI_API_KEY` for generation and `FRONTEND_ORIGIN` to the Vercel production origin. Keep both secrets out of Git and Vercel.
 
 Run the following build from the repository root.
 
