@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 from fastapi import HTTPException
 
+from . import models
 from .graph import Vectors, connect
 from .import_repo import ImportFailure, canonical, download
 
@@ -73,13 +74,15 @@ def build(job):
             )
         }
         env.update(TOKENIZERS_PARALLELISM="false", PYTHON_DOTENV_DISABLED="1")
-        result = subprocess.run(
-            [sys.executable, "-m", "src.import_repo", str(folder), job.url],
-            env=env,
-            timeout=90,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-        )
+        with models.inference_lock:
+            models.unload()
+            result = subprocess.run(
+                [sys.executable, "-m", "src.import_repo", str(folder), job.url],
+                env=env,
+                timeout=90,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+            )
         archive.unlink()
         if result.returncode:
             raise ImportFailure(result.stdout.decode().strip() or error)
@@ -90,6 +93,7 @@ def build(job):
             job.message = f"Embedding code · {done} / {total}"
 
         job.vectors.sync(job.db, progress=progress)
+        models.unload()
         job.message = "Ready"
         job.status = "ready"
     except Exception as exc:

@@ -1,7 +1,10 @@
+import ctypes
 import hashlib
 import json
 import os
 import shutil
+import sys
+import threading
 from functools import lru_cache
 from pathlib import Path
 from urllib.request import urlopen
@@ -10,6 +13,21 @@ from .config import MODEL, RANK
 
 ROOT = Path(os.getenv("MODEL_DIR", ".data/models"))
 FILE = "model_quantized.onnx"
+inference_lock = threading.RLock()
+trim = (
+    getattr(ctypes.CDLL(None), "malloc_trim", None) if sys.platform == "linux" else None
+)
+resident = None
+serving = False
+
+
+def unload():
+    global resident
+    with inference_lock:
+        session.cache_clear()
+        resident = None
+        if trim:
+            trim(0)
 
 
 @lru_cache
@@ -44,6 +62,22 @@ def session(model):
 
 
 def predict(model, texts, query=None):
+    global resident
+    if serving and os.getenv("LOW_MEMORY") == "1":
+        for text in texts:
+            with inference_lock:
+                if resident != model:
+                    unload()
+                    resident = model
+                result = list(_predict(model, [text], query))
+                if trim:
+                    trim(0)
+            yield from result
+        return
+    yield from _predict(model, texts, query)
+
+
+def _predict(model, texts, query):
     import numpy as np
 
     t = tokenizer(model)

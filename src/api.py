@@ -11,7 +11,7 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
-from . import sessions
+from . import models, sessions
 from .config import BUDGET
 from .crag import answer
 from .graph import Vectors, connect, meta
@@ -23,6 +23,7 @@ limiter = Limiter(key_func=get_remote_address)
 
 @asynccontextmanager
 async def lifespan(app):
+    models.serving = True
     db = connect()
     app.state.db = db
     if os.getenv("EMBEDDED_DEMO") == "1":
@@ -53,6 +54,7 @@ async def lifespan(app):
     threading.Thread(target=sweep, daemon=True).start()
     yield
     stop.set()
+    models.serving = False
     if app.state.vectors:
         app.state.vectors.client.close()
     db.close()
