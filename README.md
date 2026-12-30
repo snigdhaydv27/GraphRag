@@ -2,6 +2,14 @@
 
 Explore a Python repository by question or qualified name. Each result includes its source span, how it was retrieved, and clickable dependency links labeled **Static** or **Heuristic**. Search runs on a CPU without an account. Optional Gemini generation adds a corrective evidence check and citation filtering.
 
+## Analyze a public Python repository
+
+Open [Tracegraph](https://tracegraph-pi.vercel.app), paste a public repository URL such as `https://github.com/pallets/markupsafe`, and choose **Analyze repo**. Keep the tab open while indexing. Ask a question like “How does escape handle HTML characters?” Select **Ask Gemini** for a generated answer. This sends the question and retrieved excerpts to Gemini. Use the repository menu to switch indexes and **Close repo** to release a slot.
+
+The server reads the default branch from GitHub without checking out files or executing repository code. Imports include eligible Python files only. Free hosting limits each archive to 8 MiB, 250 Python files, 1 MiB of Python in total, 256 KiB per file, 8 KiB per line and 2,500 chunks. Parsing times out after 90 seconds. One import runs at a time with four active temporary indexes across all visitors. Large or complex projects may need the local CLI.
+
+Each import has a random session key stored in the browser tab. Keep it private. Sessions expire after 30 idle minutes or on server restart. HTTPX stays available separately. The API returns a session key from `POST /api/import` with JSON `{"url":"https://github.com/owner/repository"}`. Send it as `X-Session` when polling `GET /api/index`, asking via `POST /api/search`, or releasing via `POST /api/close`.
+
 ## Local demo
 
 For a new clone, follow [Fresh setup](#fresh-setup) first. If you already have the models and an HTTPX index, start a single server.

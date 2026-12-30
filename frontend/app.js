@@ -5,11 +5,17 @@ function node(tag, text, cls) {
   if (cls) item.className = cls;
   return item;
 }
-async function api(path, payload) {
-  const res = await fetch(window.API_ORIGIN + '/api/' + path, payload && {
-    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)
+let active = sessionStorage.getItem('active') || '';
+let revision = 0;
+async function api(path, payload, key=active) {
+  const headers = {};
+  if (key) headers['X-Session'] = key;
+  if (payload) headers['Content-Type'] = 'application/json';
+  const res = await fetch(window.API_ORIGIN + '/api/' + path, {
+    method:payload?'POST':'GET', headers, body:JSON.stringify(payload), cache:'no-store'
   });
-  const result = await res.json();
+  const result = await res.json().catch(()=>({detail:'Server unavailable. Retry shortly.'}));
+  if (res.status===410) forget(key);
   if (!res.ok) throw Error(typeof result.detail === 'string' ? result.detail : result.error || 'Check your search and try again.');
   return result;
 }
@@ -78,18 +84,22 @@ function display(data) {
 let budget;
 el('form').onsubmit = async event => {
   event.preventDefault();
+  if (el('submit').disabled) return;
+  const version = revision;
   const start = performance.now();
   el('submit').disabled = true;
   el('message').textContent = 'Searching the index…';
   try {
     const data = await api('search',{question:el('question').value,rerank:el('rank').checked,generate:el('ai').checked});
+    if (version !== revision) return;
     const tokens = data.evidence.reduce((n,r)=>n+r.tokens,0);
     el('message').textContent = tokens ? Math.round(performance.now()-start)+' ms   ·   '+tokens+' / '+budget+' evidence tokens' : 'No matches. Try a different symbol.';
     display(data);
   } catch (e) {
+    if (version !== revision) return;
     el('message').textContent = e.message;
     el('results').hidden = el('answer').hidden = true;
-  } finally { el('submit').disabled = false; }
+  } finally { if (version === revision) el('submit').disabled = false; }
 };
 el('ai').onchange = () => {
   el('rank').checked = el('rank').disabled = el('ai').checked;
@@ -97,7 +107,50 @@ el('ai').onchange = () => {
 const startupNotice = setTimeout(() => {
   el('message').textContent = 'The search server is waking up. This can take a minute…';
 }, 2500);
-api('index').then(index => {
+const saved = JSON.parse(sessionStorage.getItem('repos') || '{}');
+const picker = el('switch');
+const closeRepo = node('button','Close repo');
+closeRepo.type='button';
+picker.after(closeRepo);
+closeRepo.onclick=async()=>{
+  const key=active;
+  try {
+    await api('close',{},key);
+    forget(key);
+    if(active===key) selectRepo('');
+    el('progress').textContent='Temporary index removed.';
+  } catch(err) { el('progress').textContent=err.message; }
+};
+function remember(key, name) {
+  saved[key] = name;
+  sessionStorage.setItem('repos',JSON.stringify(saved));
+  picker.add(new Option(name,key));
+}
+function forget(key) {
+  delete saved[key];
+  sessionStorage.setItem('repos',JSON.stringify(saved));
+  Array.from(picker.options).find(o=>o.value===key)?.remove();
+  if (key===active) {
+    sessionStorage.removeItem('active');
+    picker.selectedIndex=-1;
+  }
+}
+for (const [key,name] of Object.entries(saved)) remember(key,name);
+async function selectRepo(key,index) {
+  const version=++revision;
+  sessionStorage.setItem('active',active=key);
+  picker.value=key;
+  closeRepo.hidden=!key;
+  el('submit').disabled=true;
+  el('results').hidden=el('answer').hidden=true;
+  el('question').value='';
+  el('ideas').replaceChildren();
+  el('stats').replaceChildren();
+  el('repo').textContent='Connecting…';
+  el('mode').textContent='';
+  try {
+  index ??= await api('index');
+  if (version!==revision) return;
   clearTimeout(startupNotice);
   el('message').textContent = '';
   budget = index.budget;
@@ -110,12 +163,49 @@ api('index').then(index => {
     el('stats').append(stat);
   }
   for (const name of index.suggestions.slice(0,3)) el('ideas').append(shortcut(name));
-  if (!index.files) el('message').textContent = 'Index a Python repository with the ingestion CLI to start.';
-  else el('ideas').firstChild?.click();
-}).catch(() => {
+  el('submit').disabled=!index.files;
+  if (!index.files) el('message').textContent = 'Analyze a Python repository to start.';
+  else if (!key && !el('ai').checked) el('ideas').firstChild?.click();
+  } catch (err) {
+  if (version!==revision) return;
   clearTimeout(startupNotice);
   el('repo').textContent = 'Offline';
   const retry = node('button', 'Retry');
   retry.onclick = () => location.reload();
-  el('message').replaceChildren('Could not reach the search server. ', retry);
-});
+  el('message').replaceChildren(err.message+' ', retry);
+  }
+}
+picker.onchange=()=>selectRepo(picker.value);
+selectRepo(active);
+async function analyze(key) {
+  const status=el('progress');
+  el('analyze').disabled=true;
+  status.textContent='Starting import…';
+  try {
+    if (!key) key=(await api('import',{url:el('url').value.trim()},'')).session;
+    sessionStorage.setItem('pending',key);
+    let failures=0;
+    while (true) {
+      let index;
+      try { index=await api('index',undefined,key); failures=0; }
+      catch(err) {
+        if (++failures>=3 || err.message.includes('expired')) throw err;
+        await new Promise(resolve=>setTimeout(resolve,3000));
+        continue;
+      }
+      if (index.status==='failed') throw Error(index.message);
+      if (index.status==='ready') {
+        remember(key,index.repo+' · '+index.commit.slice(0,7));
+        await selectRepo(key,index);
+        status.textContent='Indexed '+index.repo+'. Ask a question below. Sessions expire after 30 idle minutes.';
+        el('question').focus();
+        break;
+      }
+      status.textContent=index.message+' · You can keep searching the current index.';
+      await new Promise(resolve=>setTimeout(resolve,2500));
+    }
+  } catch(err) { status.textContent=err.message; }
+  finally { sessionStorage.removeItem('pending'); el('analyze').disabled=false; }
+}
+el('importer').onsubmit=event=>{event.preventDefault(); if(!el('analyze').disabled) analyze();};
+if (sessionStorage.pending) analyze(sessionStorage.pending);

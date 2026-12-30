@@ -121,7 +121,9 @@ class Vectors:
         self.client = (
             QdrantClient(url=url, api_key=os.getenv("QDRANT_API_KEY"))
             if url
-            else QdrantClient(path=str(folder / "vectors"))
+            else QdrantClient(
+                path=str(folder / "vectors"), force_disable_check_same_thread=True
+            )
         )
         self.base_name = os.getenv("QDRANT_COLLECTION", "code") + "_" + folder.name
         self.name = self.base_name
@@ -149,7 +151,7 @@ class Vectors:
         if self.client.count(self.name, exact=True).count != expected:
             raise RuntimeError("Cloud index count does not match SQLite")
 
-    def sync(self, db):
+    def sync(self, db, progress=None):
         from qdrant_client.models import Distance, PointStruct, VectorParams
 
         if not self.client.collection_exists(self.name):
@@ -166,6 +168,12 @@ class Vectors:
             self.client.delete(self.name, stale, wait=True)
             with db:
                 db.execute("DELETE FROM stale")
+        if progress:
+            total = db.execute("SELECT count(*) FROM chunks WHERE dirty=1").fetchone()[
+                0
+            ]
+            done = 0
+            progress(done, total)
         while rows := db.execute(
             "SELECT id,body FROM chunks WHERE dirty=1 LIMIT 64"
         ).fetchall():
@@ -178,6 +186,9 @@ class Vectors:
                 ],
                 wait=True,
             )
+            if progress:
+                done += len(rows)
+                progress(done, total)
             with db:
                 db.executemany(
                     "UPDATE chunks SET dirty=0 WHERE id=?", [(r[0],) for r in rows]

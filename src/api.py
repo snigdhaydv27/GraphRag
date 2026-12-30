@@ -3,7 +3,7 @@ import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -11,6 +11,7 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
+from . import sessions
 from .config import BUDGET
 from .crag import answer
 from .graph import Vectors, connect, meta
@@ -42,7 +43,16 @@ async def lifespan(app):
         ):
             raise RuntimeError("A populated Qdrant Cloud snapshot is required")
         app.state.vectors.use_snapshot(db)
+    stop = threading.Event()
+
+    def sweep():
+        while not stop.wait(60):
+            with lock:
+                sessions.expire()
+
+    threading.Thread(target=sweep, daemon=True).start()
     yield
+    stop.set()
     if app.state.vectors:
         app.state.vectors.client.close()
     db.close()
@@ -55,7 +65,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=os.getenv("FRONTEND_ORIGIN", "").split(","),
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "X-Session"],
 )
 
 
@@ -68,10 +78,43 @@ async def health():
     return {"status": "ok"}
 
 
+class Repository(BaseModel):
+    url: str = Field(max_length=200)
+
+
+@app.post("/api/import")
+@limiter.limit("5/minute")
+def create(request: Request, repo: Repository):
+    try:
+        return sessions.start(repo.url)
+    except sessions.ImportFailure as error:
+        raise HTTPException(422, str(error)) from error
+
+
+def current(request):
+    key = request.headers.get("x-session")
+    return sessions.lookup(key) if key is not None else app.state
+
+
+@app.post("/api/close")
+def close_repo(request: Request):
+    with lock, sessions.guard:
+        key = request.headers.get("x-session")
+        job = sessions.lookup(key)
+        if job.status == "building":
+            raise HTTPException(409, "Import in progress.")
+        sessions.dispose(sessions.jobs.pop(key))
+        return {"status": "closed"}
+
+
 @app.get("/api/index")
-def info():
+def info(request: Request, response: Response):
+    response.headers["Cache-Control"] = "private, no-store"
     with lock:
-        db = app.state.db
+        state = current(request)
+        if state is not app.state and state.status != "ready":
+            return dict(status=state.status, message=state.message)
+        db = state.db
         repo = meta(db, "repo")
         return dict(
             repo=repo.removeprefix("https://github.com/")
@@ -81,9 +124,10 @@ def info():
             files=db.execute("SELECT count(*) FROM files").fetchone()[0],
             chunks=db.execute("SELECT count(*) FROM chunks").fetchone()[0],
             edges=db.execute("SELECT count(*) FROM edges").fetchone()[0],
-            dense=bool(app.state.vectors),
+            status="ready",
+            dense=bool(state.vectors),
             storage="remote"
-            if app.state.vectors and os.getenv("QDRANT_URL")
+            if state is app.state and state.vectors and os.getenv("QDRANT_URL")
             else "local",
             generation=enabled(),
             budget=BUDGET,
@@ -111,8 +155,11 @@ def search(request: Request, query: Query):
     if not lock.acquire(timeout=5):
         raise HTTPException(429, "Index busy. Retry shortly.")
     try:
-        db = app.state.db
-        vectors = app.state.vectors
+        state = current(request)
+        if state is not app.state and state.status != "ready":
+            raise HTTPException(409, "Repository is not ready.")
+        db = state.db
+        vectors = state.vectors
         if query.generate:
             if not enabled():
                 raise HTTPException(409, "Generation is disabled")

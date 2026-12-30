@@ -5,6 +5,10 @@
 <header><div class="wrap bar"><div class="brand"><svg viewBox="0 0 36 36" width="34" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M8 9v18h19L8 9h19"/><g fill="#09201f"><circle cx="8" cy="9" r="4"/><circle cx="27" cy="9" r="4"/><circle cx="27" cy="27" r="4"/><circle cx="8" cy="27" r="4"/></g></svg>Tracegraph</div><span id="repo">Connecting…</span><span id="mode"></span></div></header>
 <main class="wrap">
 <section class="hero"><div><div class="eyebrow">PYTHON &nbsp; / &nbsp; CODE EXPLORER</div><h1>Trace a symbol through your code.</h1></div><div id="stats"></div></section>
+<form id="importer">
+<div class="repoRow"><input id="url" type="url" maxlength="200" required aria-label="Public GitHub repository URL" placeholder="https://github.com/owner/repository" autocomplete="off"><button id="analyze">Analyze repo</button><select aria-label="Active repository" id="switch"><option value="">Default demo</option></select></div>
+<div id="progress" role="status">Public Python projects · 1 MiB of Python · 250 files · Sessions expire after 30 minutes of inactivity.</div>
+</form>
 <form id="form"><div class="search"><svg width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="question" aria-label="Search indexed code" maxlength="500" required placeholder="Ask a question or enter a Python symbol" autocomplete="off"><button id="submit">Search ↵</button></div>
 <div class="settings"><div id="ideas"></div><label><input type="checkbox" id="rank"> Rerank</label><label id="aiLabel" hidden><input type="checkbox" id="ai"> Ask Gemini</label></div></form>
 <div id="message" role="status"></div>
